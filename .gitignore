@@ -15,3 +15,5 @@ dist/
 sparkle_private*
 ed25519*
 .env*
+# Local HTML preview rendered from README.md
+README.html
