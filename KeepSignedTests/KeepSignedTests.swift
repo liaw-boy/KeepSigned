@@ -362,3 +362,30 @@ final class LogRotationTests: XCTestCase {
         XCTAssertEqual(perms, 0o600)
     }
 }
+
+final class ConfigStoreTests: XCTestCase {
+    func testCorruptFileIsMovedAsideNotLost() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cfg-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("targets.json")
+        try Data("{ not json".utf8).write(to: file)
+
+        XCTAssertEqual(ConfigStore.load(from: file, now: Date(timeIntervalSince1970: 0)), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertEqual(names.count, 1)
+        let moved = try XCTUnwrap(names.first)
+        XCTAssertTrue(moved.hasPrefix("targets.json.corrupt-"), moved)
+        XCTAssertFalse(moved.contains(":"), moved)
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(moved), encoding: .utf8), "{ not json")
+    }
+
+    func testMissingFileLoadsEmptyWithoutSideEffects() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cfg-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        XCTAssertEqual(ConfigStore.load(from: dir.appendingPathComponent("targets.json")), [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
+    }
+}

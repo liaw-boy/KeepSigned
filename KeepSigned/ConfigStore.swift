@@ -25,11 +25,17 @@ enum ConfigStore {
         directory.appendingPathComponent("DerivedData/\(id.uuidString)", isDirectory: true)
     }
 
-    static func load() -> [ResignTarget] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+    /// A file that exists but won't decode is renamed to "targets.json.corrupt-<time>" before returning
+    /// an empty list, so the next save can't overwrite the user's only copy.
+    static func load(from url: URL = fileURL, now: Date = Date()) -> [ResignTarget] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([ResignTarget].self, from: data)) ?? []
+        if let targets = try? decoder.decode([ResignTarget].self, from: data) { return targets }
+        let stamp = ISO8601DateFormatter.string(from: now, timeZone: .current,
+                                                formatOptions: [.withFullDate, .withTime])  // no ":" in the name
+        try? FileManager.default.moveItem(at: url, to: URL(fileURLWithPath: url.path + ".corrupt-\(stamp)"))
+        return []
     }
 
     static func save(_ targets: [ResignTarget]) {
