@@ -60,7 +60,15 @@ final class ResignService {
     // MARK: Re-signing
 
     func renewDue() async {
-        for t in targets where t.needsRenewal() {
+        let due = targets.filter { $0.shouldAutoRenew() }
+        guard !due.isEmpty else { return }
+        // Offline device: skip without counting a failure. If listing itself fails, let the build decide.
+        let devices = try? await Devices.list()
+        for t in due {
+            if let devices, !Devices.isReachable(t.deviceID, in: devices) {
+                log("== \(t.name) \(Date()) == skipped: device offline")
+                continue
+            }
             await resign(t.id)
         }
     }
@@ -69,6 +77,7 @@ final class ResignService {
         guard runningID == nil, let target = targets.first(where: { $0.id == id }) else { return }
         runningID = id
         defer { runningID = nil; runningStep = "" }
+        let startedAt = Date()
 
         do {
             try Validator.validate(target)
@@ -76,16 +85,14 @@ final class ResignService {
             update(id) {
                 $0.expiresAt = expiry
                 $0.bundleID = bundleID ?? $0.bundleID
-                $0.lastSucceeded = true
+                $0.recordSuccess()
                 $0.lastMessage = "已續簽並安裝"
             }
         } catch {
             let msg = error.localizedDescription
-            update(id) {
-                $0.lastSucceeded = false
-                $0.lastMessage = msg
-            }
-            notify(title: "\(target.name) 續簽失敗", body: msg)
+            var shouldNotify = false
+            update(id) { shouldNotify = $0.recordFailure(msg, startedAt: startedAt) }
+            if shouldNotify { notify(title: "\(target.name) 續簽失敗", body: msg) }
         }
     }
 

@@ -74,6 +74,11 @@ enum Devices {
             .map(\.element)
     }
 
+    /// False only when the device is listed as offline or not listed at all.
+    static func isReachable(_ udid: String, in devices: [Device]) -> Bool {
+        devices.first { $0.udid == udid }.map { $0.link != .offline } ?? false
+    }
+
     static func link(tunnelState: String?) -> Device.Link {
         switch tunnelState {
         case "connected": return .connected

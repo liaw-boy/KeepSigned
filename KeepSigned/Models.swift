@@ -20,6 +20,11 @@ struct ResignTarget: Codable, Identifiable, Equatable {
     var lastRunAt: Date?
     var lastSucceeded: Bool?
     var lastMessage: String?
+    /// Consecutive failures and when the last failed attempt started; drive auto-renew backoff.
+    var failureCount: Int?
+    var lastFailureAt: Date?
+    /// Last failure message a notification was sent for, so the same error notifies once.
+    var lastNotifiedMessage: String?
 }
 
 enum ValidationError: LocalizedError, Equatable {
@@ -83,5 +88,38 @@ extension ResignTarget {
     func needsRenewal(now: Date = Date()) -> Bool {
         guard autoRenew, let left = remaining(now: now) else { return false }
         return left < TimeInterval(thresholdHours) * 3600
+    }
+
+    /// Wait after `failures` consecutive failures: 1h, 2h, 4h, then capped at 8h.
+    static func backoffDelay(failures: Int) -> TimeInterval {
+        guard failures > 0 else { return 0 }
+        return min(3600 * pow(2, Double(min(failures, 10) - 1)), 8 * 3600)
+    }
+
+    /// needsRenewal plus backoff after failures.
+    func shouldAutoRenew(now: Date = Date()) -> Bool {
+        guard needsRenewal(now: now) else { return false }
+        guard let n = failureCount, n > 0, let last = lastFailureAt else { return true }
+        // 10 min slack: the hourly timer and build time make "exactly 1h later" land a bit early.
+        return now.timeIntervalSince(last) + 600 >= Self.backoffDelay(failures: n)
+    }
+
+    /// Records a failed attempt started at `startedAt`; returns true if a notification should be sent
+    /// (only the first time a given message is seen).
+    mutating func recordFailure(_ message: String, startedAt: Date) -> Bool {
+        failureCount = (failureCount ?? 0) + 1
+        lastFailureAt = startedAt
+        lastSucceeded = false
+        lastMessage = message
+        guard lastNotifiedMessage != message else { return false }
+        lastNotifiedMessage = message
+        return true
+    }
+
+    mutating func recordSuccess() {
+        failureCount = nil
+        lastFailureAt = nil
+        lastNotifiedMessage = nil
+        lastSucceeded = true
     }
 }

@@ -283,3 +283,62 @@ final class UpdateConfigTests: XCTestCase {
         XCTAssertNotNil(Int(build))
     }
 }
+
+final class BackoffTests: XCTestCase {
+    private func dueTarget(now: Date) -> ResignTarget {
+        var t = ResignTarget(name: "Demo", projectPath: "/tmp/Demo.xcodeproj", scheme: "Demo",
+                             deviceID: "00008101-000A1B2C3D4E001F")
+        t.expiresAt = now.addingTimeInterval(10 * 3600)
+        return t
+    }
+
+    func testDelaysDoubleAndCap() {
+        XCTAssertEqual(ResignTarget.backoffDelay(failures: 0), 0)
+        XCTAssertEqual(ResignTarget.backoffDelay(failures: 1), 3600)
+        XCTAssertEqual(ResignTarget.backoffDelay(failures: 2), 2 * 3600)
+        XCTAssertEqual(ResignTarget.backoffDelay(failures: 3), 4 * 3600)
+        XCTAssertEqual(ResignTarget.backoffDelay(failures: 4), 8 * 3600)
+        XCTAssertEqual(ResignTarget.backoffDelay(failures: 50), 8 * 3600)
+    }
+
+    func testBackoffGatesAutoRenew() {
+        let t0 = Date()
+        var t = dueTarget(now: t0)
+        XCTAssertTrue(t.shouldAutoRenew(now: t0))
+        _ = t.recordFailure("x", startedAt: t0)
+        XCTAssertFalse(t.shouldAutoRenew(now: t0.addingTimeInterval(30 * 60)))
+        XCTAssertTrue(t.shouldAutoRenew(now: t0.addingTimeInterval(3600)), "next hourly tick")
+        _ = t.recordFailure("x", startedAt: t0.addingTimeInterval(3600))
+        XCTAssertFalse(t.shouldAutoRenew(now: t0.addingTimeInterval(2 * 3600)))
+        XCTAssertTrue(t.shouldAutoRenew(now: t0.addingTimeInterval(3 * 3600)))
+        t.recordSuccess()
+        XCTAssertTrue(t.shouldAutoRenew(now: t0.addingTimeInterval(3 * 3600)))
+        XCTAssertNil(t.failureCount)
+        XCTAssertEqual(t.lastSucceeded, true)
+    }
+
+    func testSameErrorNotifiesOnce() {
+        let t0 = Date()
+        var t = dueTarget(now: t0)
+        XCTAssertTrue(t.recordFailure("a", startedAt: t0))
+        XCTAssertFalse(t.recordFailure("a", startedAt: t0))
+        XCTAssertTrue(t.recordFailure("b", startedAt: t0), "different error notifies")
+        XCTAssertEqual(t.failureCount, 3)
+        t.recordSuccess()
+        XCTAssertTrue(t.recordFailure("b", startedAt: t0), "notifies again after a success")
+    }
+
+    func testOldConfigWithoutBackoffFieldsDecodes() throws {
+        let json = #"[{"id":"\#(UUID().uuidString)","name":"Demo","projectPath":"/tmp/D.xcodeproj","scheme":"Demo","deviceID":"00008101-000A1B2C3D4E001F","thresholdHours":48,"autoRenew":true}]"#
+        let t = try JSONDecoder().decode([ResignTarget].self, from: Data(json.utf8))
+        XCTAssertNil(t.first?.failureCount)
+    }
+
+    func testDeviceReachability() {
+        let devices = [Device(udid: "00008101-AAAAAAAA", name: "a", model: "", link: .nearby),
+                       Device(udid: "00008101-BBBBBBBB", name: "b", model: "", link: .offline)]
+        XCTAssertTrue(Devices.isReachable("00008101-AAAAAAAA", in: devices))
+        XCTAssertFalse(Devices.isReachable("00008101-BBBBBBBB", in: devices))
+        XCTAssertFalse(Devices.isReachable("00008101-CCCCCCCC", in: devices))
+    }
+}
