@@ -51,7 +51,14 @@ enum CommandRunner {
 }
 
 enum Log {
-    static func appendRaw(_ data: Data, to url: URL) {
+    /// Past `maxBytes` the log is moved to "<name>.1" (replacing the previous one) and restarted.
+    static func appendRaw(_ data: Data, to url: URL, maxBytes: Int = 5_000_000) {
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        if size > maxBytes {
+            let old = URL(fileURLWithPath: url.path + ".1")
+            try? FileManager.default.removeItem(at: old)
+            try? FileManager.default.moveItem(at: url, to: old)
+        }
         if !FileManager.default.fileExists(atPath: url.path) {
             FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
         }

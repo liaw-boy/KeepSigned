@@ -342,3 +342,23 @@ final class BackoffTests: XCTestCase {
         XCTAssertFalse(Devices.isReachable("00008101-CCCCCCCC", in: devices))
     }
 }
+
+final class LogRotationTests: XCTestCase {
+    func testRotatesPastLimitKeepingOneOldFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("log-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = dir.appendingPathComponent("resign.log")
+        Log.appendRaw(Data("aaaa".utf8), to: log, maxBytes: 5)
+        Log.appendRaw(Data("bb".utf8), to: log, maxBytes: 5)   // 4 bytes before: no rotation
+        XCTAssertEqual(try String(contentsOf: log, encoding: .utf8), "aaaabb")
+        Log.appendRaw(Data("cc".utf8), to: log, maxBytes: 5)   // 6 > 5: rotate first
+        XCTAssertEqual(try String(contentsOf: log, encoding: .utf8), "cc")
+        XCTAssertEqual(try String(contentsOf: URL(fileURLWithPath: log.path + ".1"), encoding: .utf8), "aaaabb")
+        Log.appendRaw(Data("dddd".utf8), to: log, maxBytes: 5)
+        Log.appendRaw(Data("e".utf8), to: log, maxBytes: 5)
+        XCTAssertEqual(try String(contentsOf: URL(fileURLWithPath: log.path + ".1"), encoding: .utf8), "ccdddd")
+        let perms = try FileManager.default.attributesOfItem(atPath: log.path)[.posixPermissions] as? Int
+        XCTAssertEqual(perms, 0o600)
+    }
+}
