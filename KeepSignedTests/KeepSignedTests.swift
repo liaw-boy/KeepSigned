@@ -381,6 +381,27 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(moved), encoding: .utf8), "{ not json")
     }
 
+    func testCorruptSettingsAreMovedAsideNotLost() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cfg-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("settings.json")
+        try Data("{ not json".utf8).write(to: file)
+
+        _ = ConfigStore.loadSettings(from: file, now: Date(timeIntervalSince1970: 0))
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertEqual(names.count, 1)
+        let moved = try XCTUnwrap(names.first)
+        XCTAssertTrue(moved.hasPrefix("settings.json.corrupt-"), moved)
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(moved), encoding: .utf8), "{ not json")
+    }
+
+    func testUnitTestsNeverUseTheRealConfigFolder() {
+        let real = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("KeepSigned").path
+        XCTAssertFalse(ConfigStore.settingsURL.path.hasPrefix(real))
+    }
+
     func testMissingFileLoadsEmptyWithoutSideEffects() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cfg-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

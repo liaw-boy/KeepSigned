@@ -8,6 +8,10 @@ enum ConfigStore {
         // KEEPSIGNED_HOME lets tests and "fresh user" checks run without touching the real config.
         if let home = ProcessInfo.processInfo.environment["KEEPSIGNED_HOME"], home.hasPrefix("/") {
             dir = URL(fileURLWithPath: home, isDirectory: true).standardizedFileURL
+        } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            // Unit tests run inside the app: the real targets would be re-signed and installed.
+            dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KeepSignedTests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
         } else {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             dir = base.appendingPathComponent("KeepSigned", isDirectory: true)
@@ -32,10 +36,14 @@ enum ConfigStore {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         if let targets = try? decoder.decode([ResignTarget].self, from: data) { return targets }
+        moveCorruptAside(url, now: now)
+        return []
+    }
+
+    private static func moveCorruptAside(_ url: URL, now: Date) {
         let stamp = ISO8601DateFormatter.string(from: now, timeZone: .current,
                                                 formatOptions: [.withFullDate, .withTime])  // no ":" in the name
         try? FileManager.default.moveItem(at: url, to: URL(fileURLWithPath: url.path + ".corrupt-\(stamp)"))
-        return []
     }
 
     static func save(_ targets: [ResignTarget]) {
@@ -47,10 +55,12 @@ enum ConfigStore {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
-    static func loadSettings() -> AppSettings {
-        guard let data = try? Data(contentsOf: settingsURL),
-              let s = try? JSONDecoder().decode(AppSettings.self, from: data) else { return AppSettings() }
-        return s
+    /// Same rule as `load`: a corrupt file is moved aside, so the bundle prefix can still be recovered.
+    static func loadSettings(from url: URL = settingsURL, now: Date = Date()) -> AppSettings {
+        guard let data = try? Data(contentsOf: url) else { return AppSettings() }
+        if let s = try? JSONDecoder().decode(AppSettings.self, from: data) { return s }
+        moveCorruptAside(url, now: now)
+        return AppSettings()
     }
 
     static func saveSettings(_ s: AppSettings) {

@@ -62,7 +62,10 @@ struct ProfileCache {
         var moves: [Move] = []
         for (i, f) in matches.enumerated() {
             let backup = dest.appendingPathComponent("\(i)-\(f.lastPathComponent)")
-            try fm.moveItem(at: f, to: backup)
+            do { try fm.moveItem(at: f, to: backup) } catch {
+                restore(moves)
+                throw error
+            }
             moves.append(Move(original: f, backup: backup))
         }
         return moves

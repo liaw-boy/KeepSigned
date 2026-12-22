@@ -110,9 +110,15 @@ final class ResignService {
         }
 
         runningStep = "編譯並簽名中…"
-        let build = try await CommandRunner.run("/usr/bin/xcrun",
-            Self.buildArguments(t, settings: settings, derivedData: dd),
-            timeout: 20 * 60, logTo: ConfigStore.logURL)
+        let build: CommandResult
+        do {
+            build = try await CommandRunner.run("/usr/bin/xcrun",
+                Self.buildArguments(t, settings: settings, derivedData: dd),
+                timeout: 20 * 60, logTo: ConfigStore.logURL)
+        } catch {  // xcodebuild could not be started
+            profileCache.restore(moved)
+            throw error
+        }
         guard build.status == 0 else {
             profileCache.restore(moved)
             throw RunnerError.message(Self.buildFailureReason(build.text))
