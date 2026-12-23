@@ -2,6 +2,8 @@
 
 用免費 Apple ID 安裝到 iPhone 的 App，每 7 天就會過期打不開。KeepSigned 是一個 Mac 選單列小工具，會在到期前自動重新簽名，並透過 Wi-Fi 裝回你的 iPhone，你不用再自己處理。
 
+*A Mac menu bar app that re-signs your own iPhone apps and reinstalls them over Wi-Fi before a free Apple ID's 7-day signature expires. The interface is in Traditional Chinese.*
+
 ![設定精靈](docs/images/wizard.png)
 
 - 不用寫程式：照著 10 步設定精靈操作就能完成。
@@ -39,7 +41,7 @@
 
 1. 到 [Releases](https://github.com/liaw-boy/KeepSigned/releases/latest) 下載 `KeepSigned.zip`。
 2. 打開壓縮檔，把 `KeepSigned.app` 拖到「應用程式」資料夾。
-3. 第一次打開時，macOS 會說「無法驗證開發者」。處理方式：
+3. 第一次打開時，macOS 會說「無法驗證開發者」，因為這個 App 沒有經過 Apple 公證。處理方式：
    1. 先按「完成」關掉提示。
    2. 打開「系統設定 → 隱私權與安全性」，滑到最下面，在 KeepSigned 旁邊按「仍要打開」。
    3. 輸入 Mac 密碼確認。之後就不會再詢問。
@@ -111,7 +113,7 @@ KeepSigned 不儲存、也不傳送你的 Apple ID 或密碼，所有動作都�
 **可以用來安裝任何 App 嗎？**
 不行。只能安裝有原始碼專案的 App，而且請只安裝你信任的來源。
 
-## 開發者
+## 開發
 
 ```sh
 brew install xcodegen
