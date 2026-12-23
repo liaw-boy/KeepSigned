@@ -17,7 +17,7 @@ struct CommandResult {
 /// Runs a tool directly (no shell), so arguments are never re-parsed.
 enum CommandRunner {
     static func run(_ executable: String, _ arguments: [String],
-                    timeout: TimeInterval, logTo logURL: URL? = nil) async throws -> CommandResult {
+                    timeout: TimeInterval, killDelay: TimeInterval = 10, logTo logURL: URL? = nil) async throws -> CommandResult {
         // Output goes to a temp file rather than a pipe so a chatty xcodebuild can't fill the pipe and stall.
         let outURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("keepsigned-\(UUID().uuidString).out")
@@ -41,7 +41,12 @@ enum CommandRunner {
                 return
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                if process.isRunning { process.terminate() }
+                guard process.isRunning else { return }
+                process.terminate()
+                // A tool that ignores SIGTERM would leave "running" set and block every later renewal.
+                DispatchQueue.global().asyncAfter(deadline: .now() + killDelay) {
+                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                }
             }
         }
         let data = (try? Data(contentsOf: outURL)) ?? Data()

@@ -18,6 +18,7 @@ struct SettingsView: View {
                         Spacer()
                         Button("編輯") { editing = t }
                         Button("刪除", role: .destructive) { service.remove(t.id) }
+                            .disabled(service.runningID == t.id)
                     }
                 }
             }

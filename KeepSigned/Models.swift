@@ -25,6 +25,8 @@ struct ResignTarget: Codable, Identifiable, Equatable {
     var lastFailureAt: Date?
     /// Last failure message a notification was sent for, so the same error notifies once.
     var lastNotifiedMessage: String?
+    /// Kept apart from failures: a phone that comes and goes must not repeat either notification.
+    var offlineNotified: Bool?
 }
 
 enum ValidationError: LocalizedError, Equatable {
@@ -74,7 +76,8 @@ enum Validator {
     }
 
     static func matches(_ s: String, _ pattern: String) -> Bool {
-        s.range(of: pattern, options: .regularExpression) != nil
+        // Whole string: "$" alone also matches before a trailing newline, e.g. in a pasted Team ID.
+        s.range(of: pattern, options: .regularExpression) == s.startIndex..<s.endIndex
     }
 }
 
@@ -116,10 +119,50 @@ extension ResignTarget {
         return true
     }
 
+    static let offlineMessage = "裝置不在附近，請解鎖並連上同一個 Wi-Fi 或接線，之後會自動續簽"
+
+    /// Records that a due renewal had to wait for the device; returns true once when under 24 hours remain.
+    mutating func recordOffline(now: Date = Date()) -> Bool {
+        // A real failure (e.g. Xcode signed out) is the more useful thing to keep on screen.
+        if lastSucceeded != false { lastMessage = Self.offlineMessage }
+        guard (remaining(now: now) ?? .infinity) < 24 * 3600, offlineNotified != true else { return false }
+        offlineNotified = true
+        return true
+    }
+
+    /// Worth a warning in the menu bar, including an app that auto-renew can't start on by itself.
+    func needsAttention(now: Date = Date()) -> Bool {
+        guard let left = remaining(now: now) else { return lastSucceeded == false || autoRenew }
+        return lastSucceeded == false || left < 24 * 3600
+    }
+
+    /// Same app on the same device, so run results of one apply to the other.
+    func hasSameInstall(as other: ResignTarget) -> Bool {
+        projectPath == other.projectPath && scheme == other.scheme && deviceID == other.deviceID
+    }
+
+    /// This target's edited fields with `stored`'s run results: a renewal may finish while the editor is open.
+    func keepingRunState(of stored: ResignTarget) -> ResignTarget {
+        var t = stored
+        if !hasSameInstall(as: stored) {
+            // Another app or phone: the expiry and profile are unknown until its first run, like a new target.
+            t = ResignTarget(id: stored.id, name: name, projectPath: projectPath, scheme: scheme, deviceID: deviceID)
+            t.lastMessage = "專案或裝置已變更，請按一次「立即續簽」，之後才會自動續簽"
+        }
+        t.name = name
+        t.projectPath = projectPath
+        t.scheme = scheme
+        t.deviceID = deviceID
+        t.thresholdHours = thresholdHours
+        t.autoRenew = autoRenew
+        return t
+    }
+
     mutating func recordSuccess() {
         failureCount = nil
         lastFailureAt = nil
         lastNotifiedMessage = nil
+        offlineNotified = nil
         lastSucceeded = true
     }
 }

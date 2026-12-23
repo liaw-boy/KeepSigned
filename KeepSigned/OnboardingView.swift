@@ -127,7 +127,9 @@ final class OnboardingModel {
             service.updateSettings { $0.teamID = team }
         }
         if teamDraft.isEmpty { teamDraft = service.settings.teamID ?? "" }
-        if prefixDraft.isEmpty { prefixDraft = service.settings.bundlePrefix ?? EnvironmentCheck.suggestPrefix() }
+        if prefixDraft.isEmpty { prefixDraft = service.settings.bundlePrefix
+            // A lost prefix has to be the old one again, so don't offer a new one that looks filled in.
+            ?? (service.settingsLost ? "" : EnvironmentCheck.suggestPrefix()) }
         devices = (try? await Devices.list()) ?? []
         if selectedDevice.isEmpty || !devices.contains(where: { $0.udid == selectedDevice }) {
             selectedDevice = devices.first?.udid ?? ""
@@ -188,7 +190,7 @@ private struct StepDetail: View {
                 HStack {
                     TextField("Team ID（10 碼英數）", text: $model.teamDraft).frame(width: 200)
                     Button("儲存") {
-                        let v = model.teamDraft.trimmingCharacters(in: .whitespaces).uppercased()
+                        let v = model.teamDraft.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                         if Validator.isValidTeamID(v) { service.updateSettings { $0.teamID = v }; model.message = nil }
                         else { model.message = "Team ID 應為 10 碼大寫英數" }
                     }
@@ -208,7 +210,7 @@ private struct StepDetail: View {
                     TextField("例如 dev.bluefox", text: $model.prefixDraft).frame(width: 240)
                     Button("換一個") { model.prefixDraft = EnvironmentCheck.suggestPrefix() }
                     Button("使用這個") {
-                        let v = model.prefixDraft.trimmingCharacters(in: .whitespaces).lowercased()
+                        let v = model.prefixDraft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                         if Validator.isValidBundlePrefix(v) { service.updateSettings { $0.bundlePrefix = v }; model.message = nil }
                         else { model.message = "格式不正確，例：dev.bluefox" }
                     }
@@ -281,11 +283,11 @@ private struct StepDetail: View {
                             Text(service.runningStep).font(.caption)
                         } else {
                             Button("安裝到 iPhone") { Task { await service.resign(t.id) } }
-                                .disabled(service.runningID != nil)
+                                .disabled(service.runningID != nil || service.settingsLost)
                         }
                     }
                     if let msg = t.lastMessage {
-                        Text(msg).font(.caption).foregroundStyle(t.lastSucceeded == false ? .red : .green)
+                        Text(msg).font(.caption).foregroundStyle(t.lastSucceeded.map { $0 ? Color.green : .red } ?? .secondary)
                     }
                 }
                 if service.targets.isEmpty { Text("請先完成上一步").foregroundStyle(.secondary) }

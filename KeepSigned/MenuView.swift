@@ -18,6 +18,23 @@ struct MenuView: View {
             if service.targets.isEmpty {
                 Text("尚未加入任何 App。請用設定精靈開始。")
                     .foregroundStyle(.secondary)
+                if service.targetsLost {
+                    Text("原本的 App 清單無法讀取，已另存在設定資料夾，請重新加入 App。")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+            if service.settingsLost {
+                Text("設定檔無法讀取，已另存在設定資料夾，續簽先暫停。請打開設定精靈，在前綴那一步填回原本的前綴並按「使用這個」。")
+                    .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if service.targetsLost || service.settingsLost {
+                Button("打開設定資料夾") { NSWorkspace.shared.open(ConfigStore.directory) }
+                    .controlSize(.small)
+            }
+            if service.saveFailed {
+                Text("無法儲存設定，請確認磁碟還有空間。結束 App 後，剛才的變更會遺失。")
+                    .font(.caption).foregroundStyle(.red)
             }
 
             ForEach(service.targets) { t in
@@ -88,11 +105,12 @@ private struct TargetRow: View {
                     if let msg = target.lastMessage {
                         Text(msg).font(.caption)
                             .foregroundStyle(target.lastSucceeded == false ? .red : .secondary)
-                            .lineLimit(2)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Button("立即續簽") { Task { await service.resign(target.id) } }
-                        .disabled(service.runningID != nil)
+                        .disabled(service.runningID != nil || service.settingsLost)
                 }
             }
         }

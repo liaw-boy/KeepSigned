@@ -13,6 +13,17 @@ final class ResignService {
     private(set) var runningStep = ""
     private(set) var settings: AppSettings = ConfigStore.loadSettings()
 
+    /// The last write failed (e.g. disk full), so changes will be gone after a restart.
+    var saveFailed: Bool { targetsSaveFailed || settingsSaveFailed }
+    // Apart, so that one file being written doesn't hide that the other wasn't.
+    private var targetsSaveFailed = false
+    private var settingsSaveFailed = false
+    /// An unreadable target list was put aside; without a message the empty list looks like data loss.
+    private(set) var targetsLost = ConfigStore.targetsAreLost()
+    private let settingsWereSetAside = ConfigStore.wasSetAside(ConfigStore.settingsURL)
+    /// The bundle prefix is unknown, and building without it could install a second app, so nothing is built until it's back.
+    var settingsLost: Bool { settingsWereSetAside && settings.bundlePrefix == nil }
+
     private var timer: Timer?
     private let profileCache: ProfileCache
 
@@ -27,6 +38,7 @@ final class ResignService {
             Task { @MainActor in await self?.renewDue() }
         }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if settingsLost { notify(title: "自動續簽已暫停", body: "設定檔無法讀取，請打開 KeepSigned 的設定精靈，填回原本的前綴。") }
         Task { await renewDue() }
     }
 
@@ -35,17 +47,17 @@ final class ResignService {
     func upsert(_ target: ResignTarget) throws {
         try Validator.validate(target)
         if let i = targets.firstIndex(where: { $0.id == target.id }) {
-            targets[i] = target
+            targets[i] = target.keepingRunState(of: targets[i])
         } else {
             targets.append(target)
         }
-        ConfigStore.save(targets)
+        save()
     }
 
     func remove(_ id: UUID) {
         targets.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: ConfigStore.derivedData(for: id))
-        ConfigStore.save(targets)
+        save()
     }
 
     func updateSettings(_ change: (inout AppSettings) -> Void) {
@@ -54,27 +66,39 @@ final class ResignService {
         if let t = s.teamID, !Validator.isValidTeamID(t) { s.teamID = nil }
         if let p = s.bundlePrefix, !Validator.isValidBundlePrefix(p) { s.bundlePrefix = nil }
         settings = s
-        ConfigStore.saveSettings(s)
+        settingsSaveFailed = !ConfigStore.saveSettings(s)
+    }
+
+    private func save() {
+        targetsSaveFailed = !ConfigStore.save(targets)
+        if !targetsSaveFailed { targetsLost = false }
     }
 
     // MARK: Re-signing
 
     func renewDue() async {
-        let due = targets.filter { $0.shouldAutoRenew() }
-        guard !due.isEmpty else { return }
-        // Offline device: skip without counting a failure. If listing itself fails, let the build decide.
-        let devices = try? await Devices.list()
-        for t in due {
-            if let devices, !Devices.isReachable(t.deviceID, in: devices) {
-                log("== \(t.name) \(Date()) == skipped: device offline")
+        guard !settingsLost else { return }
+        for id in targets.filter({ $0.shouldAutoRenew() }).map(\.id) {
+            // Offline device: skip without counting a failure. If listing itself fails, let the build decide.
+            let devices = try? await Devices.list()
+            // Look again: the previous build can take 20 minutes, and the user may have edited this target.
+            guard runningID != id, let i = targets.firstIndex(where: { $0.id == id }),
+                  targets[i].shouldAutoRenew() else { continue }
+            if let devices, !Devices.isReachable(targets[i].deviceID, in: devices) {
+                log("== \(targets[i].name) \(Date()) == skipped: device offline")
+                if targets[i].recordOffline() {
+                    let expired = (targets[i].remaining() ?? 0) <= 0
+                    notify(title: "\(targets[i].name) \(expired ? "已過期" : "快到期了")", body: ResignTarget.offlineMessage)
+                }
+                save()
                 continue
             }
-            await resign(t.id)
+            await resign(id)
         }
     }
 
     func resign(_ id: UUID) async {
-        guard runningID == nil, let target = targets.first(where: { $0.id == id }) else { return }
+        guard runningID == nil, !settingsLost, let target = targets.first(where: { $0.id == id }) else { return }
         runningID = id
         defer { runningID = nil; runningStep = "" }
         let startedAt = Date()
@@ -83,6 +107,7 @@ final class ResignService {
             try Validator.validate(target)
             let (expiry, bundleID) = try await build(target)
             update(id) {
+                guard $0.hasSameInstall(as: target) else { return }  // edited during the run
                 $0.expiresAt = expiry
                 $0.bundleID = bundleID ?? $0.bundleID
                 $0.recordSuccess()
@@ -91,7 +116,10 @@ final class ResignService {
         } catch {
             let msg = error.localizedDescription
             var shouldNotify = false
-            update(id) { shouldNotify = $0.recordFailure(msg, startedAt: startedAt) }
+            update(id) {
+                guard $0.hasSameInstall(as: target) else { return }
+                shouldNotify = $0.recordFailure(msg, startedAt: startedAt)
+            }
             if shouldNotify { notify(title: "\(target.name) 續簽失敗", body: msg) }
         }
     }
@@ -109,6 +137,10 @@ final class ResignService {
             log("moved \(moved.count) cached profile(s) aside")
         }
 
+        // Pointing this target at another project or scheme leaves the old product here, and every later run would fail.
+        let products = dd.appendingPathComponent("Build/Products/Debug-iphoneos")
+        for old in Self.apps(in: products) { try? FileManager.default.removeItem(at: old) }
+
         runningStep = "編譯並簽名中…"
         let build: CommandResult
         do {
@@ -124,9 +156,7 @@ final class ResignService {
             throw RunnerError.message(Self.buildFailureReason(build.text))
         }
 
-        let products = dd.appendingPathComponent("Build/Products/Debug-iphoneos")
-        let apps = (try? FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil))?
-            .filter { $0.pathExtension == "app" } ?? []
+        let apps = Self.apps(in: products)
         guard apps.count == 1, let app = apps.first else {
             throw RunnerError.message("找不到唯一的 .app 產物")
         }
@@ -141,6 +171,11 @@ final class ResignService {
             throw RunnerError.message("安裝失敗：請確認 iPhone 已解鎖且與 Mac 在同一個網路")
         }
         return (expiry, bundleID)
+    }
+
+    nonisolated private static func apps(in products: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "app" }
     }
 
     /// Team and prefix go in as build-setting overrides, so the app's project
@@ -186,7 +221,7 @@ final class ResignService {
         guard let i = targets.firstIndex(where: { $0.id == id }) else { return }
         change(&targets[i])
         targets[i].lastRunAt = Date()
-        ConfigStore.save(targets)
+        save()
     }
 
     private func log(_ line: String) {
@@ -194,6 +229,8 @@ final class ResignService {
     }
 
     private func notify(title: String, body: String) {
+        // Unit tests run inside the app and would show real notifications.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -230,6 +267,6 @@ final class ResignService {
     func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     var hasWarning: Bool {
-        targets.contains { $0.lastSucceeded == false || ($0.remaining() ?? .infinity) < 24 * 3600 }
+        saveFailed || targetsLost || settingsLost || targets.contains { $0.needsAttention() }
     }
 }
