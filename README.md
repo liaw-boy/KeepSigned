@@ -2,12 +2,12 @@
 
 用免費 Apple ID 安裝到 iPhone 的 App，每 7 天就會過期打不開。KeepSigned 是一個 Mac 選單列小工具，會在到期前自動重新簽名，並透過 Wi-Fi 裝回你的 iPhone，你不用再自己處理。
 
-*A Mac menu bar app that re-signs your own iPhone apps and reinstalls them over Wi-Fi before a free Apple ID's 7-day signature expires. The interface is in Traditional Chinese.*
+*A Mac menu bar app that re-signs your own iPhone apps and reinstalls them over Wi-Fi before a free Apple ID's 7-day signature expires. Needs macOS 15, Xcode and the app's source project; it cannot install `.ipa` files. The interface is in Traditional Chinese.*
 
-![設定精靈](docs/images/wizard.png)
+![KeepSigned 的設定精靈：左側列出 10 個步驟，右側是目前步驟的說明與檢查結果](docs/images/wizard.png)
 
 - 不用寫程式：照著 10 步設定精靈操作就能完成。
-- 不儲存帳號密碼：簽名使用你在 Xcode 登入的 Apple ID。KeepSigned 只讀取 Team ID。
+- 不儲存帳號密碼：簽名使用你在 Xcode 登入的 Apple ID。KeepSigned 只查看 Xcode 是否已登入，以及你的 Team ID。
 - 只用 Apple 官方工具（`xcodebuild`、`devicectl`），不用第三方簽名服務。
 - 會自動更新到新版。
 
@@ -18,13 +18,15 @@
 - 一台 Mac，系統為 macOS 15 以上，至少有 40 GB 可用空間（Xcode 很大）
 - iPhone 或 iPad，以及一條傳輸線（第一次設定時要用）
 - 一個 Apple ID（免費帳號即可）
-- 要安裝的 App 專案資料夾，由 App 作者提供。可以先用本專案附的 `SampleApp/` 練習。
+- 要安裝的 App 專案資料夾，由 App 作者提供。沒有的話，可以先用本專案的範例練習：在 GitHub 頁面按「Code → Download ZIP」下載原始碼，選裡面的 `SampleApp/SampleApp.xcodeproj`（安裝用的 `KeepSigned.zip` 不含這個範例）。
 
 ## 安裝 KeepSigned
 
 有兩種方式，擇一即可。
 
 ### 方法一：用指令安裝（推薦，不會跳出警告）
+
+> 用這個方法等於**跳過 macOS（Gatekeeper）第一次打開時的檢查**，所以才不會跳出警告。只對本專案 Releases 的檔案這樣做；想保留這道檢查，請用方法二。
 
 1. 打開「終端機」（在「應用程式 → 工具程式」裡，或按 ⌘ 空白鍵搜尋「終端機」）。
 2. 複製下面三行，貼上後按 Enter：
@@ -50,11 +52,11 @@
 
 - KeepSigned 沒有付費的 Apple 開發者簽章（Developer ID），macOS 認不出開發者是誰。
 - 用**瀏覽器**下載的檔案會被加上「隔離標記」，macOS 看到這個標記，第一次打開時就會跳出警告，請你確認。
-- 用 **`curl` 指令**下載的檔案不會被加上這個標記，所以不會跳出警告。這是 macOS 本來的行為，不是破解。
+- 用 **`curl` 指令**下載的檔案不會被加上這個標記，macOS 就不會做第一次打開的檢查，也就不會跳出警告。
 - 不論用哪種方式安裝，之後的**自動更新**都會先驗證本專案的簽章，簽章不符就拒絕安裝，請見 [SECURITY.md](SECURITY.md)。
-- 請只從本專案的 GitHub Releases 下載 KeepSigned，**不要對來路不明的 App 使用這些方法**。
+- 所以 `curl` 和下面的 `xattr` 都會跳過這道檢查。**只能用在本專案 GitHub Releases 下載的 KeepSigned，不要用在其他 App。**
 
-如果已經用瀏覽器下載、不想去系統設定，也可以在終端機執行下面這行，手動拿掉隔離標記：
+如果已經用瀏覽器下載、不想去系統設定，也可以在終端機執行下面這行，手動拿掉隔離標記（同樣會跳過第一次打開的檢查）：
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/KeepSigned.app
@@ -85,7 +87,11 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - KeepSigned 每小時檢查一次，到期前 2 天會自動續簽並安裝，失敗時會跳通知。
 - 自動續簽時，**Mac 要開著**，iPhone 要跟 Mac 在同一個 Wi-Fi（或接著線）。
 - 想馬上續簽，按 App 旁邊的「立即續簽」。
-- 印章中間的勾變成驚嘆號，代表有 App 不到 1 天就要過期，或上次續簽失敗。
+- 印章中間的勾變成驚嘆號，代表有以下任一種情況：
+  - 有 App 不到 1 天就要過期
+  - 上次續簽失敗
+  - 有 App 開了自動續簽，但還沒有到期日的紀錄，要先手動按一次「立即續簽」
+  - KeepSigned 的設定或 App 清單讀不到或存不進去
 
 ## 免費 Apple ID 的限制
 
@@ -105,13 +111,18 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - Xcode 登出了 Apple ID
 
 **這樣安全嗎？**
-KeepSigned 不儲存、也不傳送你的 Apple ID 或密碼，所有動作都在你的 Mac 上執行。自動更新只接受用專案金鑰簽過章的版本。詳見 [SECURITY.md](SECURITY.md)。
+KeepSigned 不儲存、也不傳送你的 Apple ID 或密碼，沒有伺服器，也不收集資料。
+- KeepSigned 自己只會為了檢查更新連到 GitHub；簽名時，Xcode 會用你登入的帳號連到 Apple。
+- 自動更新只接受用專案金鑰簽過章的版本。
+- App 專案裡的程式碼與建置腳本會以你的身分在 Mac 上執行，**請只加入你信任的專案**。
+
+詳見 [SECURITY.md](SECURITY.md)。
 
 **檢查更新時出現錯誤？**
 請確認 Mac 有連上網路，稍後再按一次選單裡的「檢查更新…」。更新檔放在 GitHub，GitHub 暫時連不上時也會出現這個錯誤。
 
 **可以用來安裝任何 App 嗎？**
-不行。只能安裝有原始碼專案的 App，而且請只安裝你信任的來源。
+不行，只能安裝有原始碼專案的 App。
 
 ## 開發
 
