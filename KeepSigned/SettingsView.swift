@@ -17,8 +17,10 @@ struct SettingsView: View {
                         }
                         Spacer()
                         Button("編輯") { editing = t }
+                            .accessibilityLabel("編輯 \(t.name)")
                         Button("刪除", role: .destructive) { service.remove(t.id) }
                             .disabled(service.runningID == t.id)
+                            .accessibilityLabel("刪除 \(t.name)")
                     }
                 }
             }

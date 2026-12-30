@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import KeepSigned
 
@@ -114,6 +115,7 @@ final class ParsingTests: XCTestCase {
     func testRemainingFormat() {
         XCTAssertEqual(Format.remaining(nil), "未知")
         XCTAssertEqual(Format.remaining(-1), "已過期")
+        XCTAssertEqual(Format.remaining(1800), "剩不到 1 時")
         XCTAssertEqual(Format.remaining(5 * 3600 + 10), "剩 5 時")
         XCTAssertEqual(Format.remaining(50 * 3600), "剩 2 天 2 時")
     }
@@ -446,6 +448,29 @@ final class BackoffTests: XCTestCase {
         try fm.removeItem(at: ConfigStore.fileURL)
         service.remove(UUID())
         XCTAssertFalse(service.saveFailed || service.targetsLost || service.hasWarning)
+    }
+
+    /// Nothing is saved when time passes, so the icon needs its own reason to redraw.
+    @MainActor func testMenuBarIconWarnsOnceTheLastDayStarts() async throws {
+        defer { try? FileManager.default.removeItem(at: ConfigStore.directory) }
+        var t = ResignTarget(name: "Demo", projectPath: "/nonexistent/D.xcodeproj", scheme: "Demo", deviceID: "00008101-000A1B2C3D4E001F")
+        t.autoRenew = false
+        t.lastSucceeded = true
+        t.expiresAt = Date().addingTimeInterval(24 * 3600 + 3)
+        XCTAssertTrue(ConfigStore.save([t]))
+        let service = ResignService()
+        XCTAssertFalse(service.hasWarning)
+        try await Task.sleep(for: .seconds(3.1))
+        let redrawn = expectation(description: "icon redrawn")
+        withObservationTracking { _ = service.hasWarning } onChange: { redrawn.fulfill() }
+        await service.renewDue()
+        await fulfillment(of: [redrawn], timeout: 1)
+        XCTAssertTrue(service.hasWarning)
+    }
+
+    @MainActor func testLogCanBeOpenedBeforeTheFirstRun() {
+        defer { try? FileManager.default.removeItem(at: ConfigStore.directory) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ResignService().logToOpen().path))
     }
 
     @MainActor func testNothingIsBuiltWhileThePrefixIsLost() async throws {

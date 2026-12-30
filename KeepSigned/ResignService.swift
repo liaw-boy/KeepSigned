@@ -24,6 +24,9 @@ final class ResignService {
     /// The bundle prefix is unknown, and building without it could install a second app, so nothing is built until it's back.
     var settingsLost: Bool { settingsWereSetAside && settings.bundlePrefix == nil }
 
+    /// What the remaining times and the warning icon are measured against; stored so they redraw as time passes.
+    private(set) var now = Date()
+
     private var timer: Timer?
     private let profileCache: ProfileCache
 
@@ -76,7 +79,10 @@ final class ResignService {
 
     // MARK: Re-signing
 
+    func refreshNow() { now = Date() }
+
     func renewDue() async {
+        refreshNow()
         guard !settingsLost else { return }
         for id in targets.filter({ $0.shouldAutoRenew() }).map(\.id) {
             // Offline device: skip without counting a failure. If listing itself fails, let the build decide.
@@ -228,6 +234,12 @@ final class ResignService {
         Log.appendRaw(Data((line + "\n").utf8), to: ConfigStore.logURL)
     }
 
+    /// The log for "開啟紀錄檔", created first: opening a missing file does nothing.
+    func logToOpen() -> URL {
+        Log.appendRaw(Data(), to: ConfigStore.logURL)
+        return ConfigStore.logURL
+    }
+
     private func notify(title: String, body: String) {
         // Unit tests run inside the app and would show real notifications.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
@@ -267,6 +279,6 @@ final class ResignService {
     func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     var hasWarning: Bool {
-        saveFailed || targetsLost || settingsLost || targets.contains { $0.needsAttention() }
+        saveFailed || targetsLost || settingsLost || targets.contains { $0.needsAttention(now: now) }
     }
 }

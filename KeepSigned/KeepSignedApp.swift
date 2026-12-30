@@ -10,7 +10,8 @@ struct KeepSignedApp: App {
             MenuView(service: service, updater: updater)
         } label: {
             // Wax seal template images (design/menubar.py); "!" when something needs attention.
-            Image(service.hasWarning ? "MenuBarSealWarning" : "MenuBarSeal")
+            Image(service.hasWarning ? "MenuBarSealWarning" : "MenuBarSeal",
+                  label: Text(service.hasWarning ? "KeepSigned，需要注意" : "KeepSigned"))
         }
         .menuBarExtraStyle(.window)
 

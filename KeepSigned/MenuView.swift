@@ -21,6 +21,7 @@ struct MenuView: View {
                 if service.targetsLost {
                     Text("原本的 App 清單無法讀取，已另存在設定資料夾，請重新加入 App。")
                         .font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if service.settingsLost {
@@ -35,6 +36,7 @@ struct MenuView: View {
             if service.saveFailed {
                 Text("無法儲存設定，請確認磁碟還有空間。結束 App 後，剛才的變更會遺失。")
                     .font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             ForEach(service.targets) { t in
@@ -48,13 +50,14 @@ struct MenuView: View {
                 Button("設定精靈…") { openWindow(id: "onboarding"); NSApp.activate() }
                 SettingsLink { Text("設定…") }
                     .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
-                Button("開啟紀錄檔") { NSWorkspace.shared.open(ConfigStore.logURL) }
+                Button("開啟紀錄檔") { NSWorkspace.shared.open(service.logToOpen()) }
                 Spacer()
                 Button("結束") { NSApp.terminate(nil) }
             }
         }
         .padding(14)
         .frame(width: 340)
+        .onAppear { service.refreshNow() }
     }
 }
 
@@ -87,7 +90,7 @@ private struct TargetRow: View {
             HStack {
                 Text(target.name).bold()
                 Spacer()
-                Text(Format.remaining(target.remaining()))
+                Text(Format.remaining(target.remaining(now: service.now)))
                     .foregroundStyle(color)
                     .monospacedDigit()
             }
@@ -111,13 +114,14 @@ private struct TargetRow: View {
                     Spacer()
                     Button("立即續簽") { Task { await service.resign(target.id) } }
                         .disabled(service.runningID != nil || service.settingsLost)
+                        .accessibilityLabel("立即續簽 \(target.name)")
                 }
             }
         }
     }
 
     private var color: Color {
-        guard let left = target.remaining() else { return .secondary }
+        guard let left = target.remaining(now: service.now) else { return .secondary }
         if left < 24 * 3600 { return .red }
         if left < 72 * 3600 { return .orange }
         return .green
@@ -134,6 +138,7 @@ enum Format {
     static func remaining(_ t: TimeInterval?) -> String {
         guard let t else { return "未知" }
         if t <= 0 { return "已過期" }
+        if t < 3600 { return "剩不到 1 時" }
         let hours = Int(t / 3600)
         return hours >= 24 ? "剩 \(hours / 24) 天 \(hours % 24) 時" : "剩 \(hours) 時"
     }
