@@ -27,7 +27,8 @@ enum CommandRunner {
     }
 
     static func run(_ executable: String, _ arguments: [String],
-                    timeout: TimeInterval, killDelay: TimeInterval = 10, logTo logURL: URL? = nil) async throws -> CommandResult {
+                    timeout: TimeInterval, killDelay: TimeInterval = 10, logTo logURL: URL? = nil,
+                    developerLink: String = "/var/db/xcode_select_link") async throws -> CommandResult {
         // Output goes to a temp file rather than a pipe so a chatty xcodebuild can't fill the pipe and stall.
         let outURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("keepsigned-\(UUID().uuidString).out")
@@ -45,7 +46,7 @@ enum CommandRunner {
         let environment = ProcessInfo.processInfo.environment
         if let dir = developerDirOverride(
             environment: environment,
-            selected: try? FileManager.default.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link"),
+            selected: try? FileManager.default.destinationOfSymbolicLink(atPath: developerLink),
             hasXcodebuild: { FileManager.default.isExecutableFile(atPath: $0 + "/usr/bin/xcodebuild") }) {
             process.environment = environment.merging(["DEVELOPER_DIR": dir]) { $1 }
         }

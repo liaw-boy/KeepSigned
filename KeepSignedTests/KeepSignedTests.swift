@@ -314,6 +314,16 @@ final class DeveloperDirTests: XCTestCase {
         XCTAssertEqual(override(selected: clt, installed: [xcode]), xcode)
     }
 
+    func testToolsAreStartedWithTheXcodeThatWorks() async throws {
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: xcode + "/usr/bin/xcodebuild"))
+        try XCTSkipIf(ProcessInfo.processInfo.environment["DEVELOPER_DIR"] != nil)
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("link-\(UUID().uuidString)")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/nonexistent/CommandLineTools")
+        defer { try? FileManager.default.removeItem(at: link) }
+        let r = try await CommandRunner.run("/bin/sh", ["-c", "echo $DEVELOPER_DIR; echo $HOME"], timeout: 10, developerLink: link.path)
+        XCTAssertEqual(r.text, xcode + "\n" + NSHomeDirectory() + "\n")
+    }
+
     func testLeavesAWorkingChoiceAlone() {
         let beta = "/Applications/Xcode-beta.app/Contents/Developer"
         XCTAssertNil(override(selected: beta, installed: [xcode, beta]))
