@@ -8,16 +8,16 @@ struct OnboardingView: View {
     let service: ResignService
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var model = OnboardingModel()
-    @State private var step: OnboardingModel.Step = .xcode
 
     var body: some View {
         HStack(spacing: 0) {
-            List(OnboardingModel.Step.allCases, selection: $step) { s in
+            List(OnboardingModel.Step.allCases, selection: $model.step) { s in
                 Label {
                     Text(s.title)
                 } icon: {
                     Image(systemName: model.done(s, service: service) ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(model.done(s, service: service) ? .green : .secondary)
+                        .accessibilityLabel(model.done(s, service: service) ? "已完成" : "未完成")
                 }
                 .tag(s)
             }
@@ -27,10 +27,10 @@ struct OnboardingView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("步驟 \(step.rawValue + 1)／\(OnboardingModel.Step.allCases.count)　\(step.title)")
+                Text("步驟 \(model.step.rawValue + 1)／\(OnboardingModel.Step.allCases.count)　\(model.step.title)")
                     .font(.title2).bold()
                 ScrollView {
-                    StepDetail(step: step, model: model, service: service)
+                    StepDetail(step: model.step, model: model, service: service)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Spacer(minLength: 0)
@@ -39,8 +39,8 @@ struct OnboardingView: View {
                         .disabled(model.checking)
                     if model.checking { ProgressView().controlSize(.small) }
                     Spacer()
-                    Button("上一步") { move(-1) }.disabled(step == .xcode)
-                    if step == .finish {
+                    Button("上一步") { move(-1) }.disabled(model.step == .xcode)
+                    if model.step == .finish {
                         Button("完成") {
                             service.updateSettings { $0.onboardingDone = true }
                             dismissWindow(id: "onboarding")
@@ -55,10 +55,11 @@ struct OnboardingView: View {
         }
         .frame(width: 780, height: 520)
         .task { await model.refresh(service: service) }
+        .onChange(of: model.selectedDevice) { Task { await model.refresh(service: service) } }
     }
 
     private func move(_ d: Int) {
-        if let s = OnboardingModel.Step(rawValue: step.rawValue + d) { step = s }
+        if let s = OnboardingModel.Step(rawValue: model.step.rawValue + d) { model.step = s }
         Task { await model.refresh(service: service) }
     }
 }
@@ -85,6 +86,8 @@ final class OnboardingModel {
         }
     }
 
+    /// An error belongs to the step it came from.
+    var step: Step = .xcode { didSet { message = nil } }
     var checking = false
     var xcodeOK = false
     var firstLaunchOK = false
@@ -98,6 +101,8 @@ final class OnboardingModel {
     var scheme = ""
     var message: String?
 
+    /// nil until the selected device itself has been checked.
+    var selectedStatus: EnvironmentCheck.DeviceStatus? { deviceStatus?.udid == selectedDevice ? deviceStatus : nil }
     var selectedLink: Device.Link { devices.first { $0.udid == selectedDevice }?.link ?? .offline }
 
     func done(_ s: Step, service: ResignService) -> Bool {
@@ -106,11 +111,11 @@ final class OnboardingModel {
         case .firstLaunch: return firstLaunchOK
         case .account: return signedIn && service.settings.teamID != nil
         case .prefix: return service.settings.bundlePrefix != nil
-        case .iphone: return deviceStatus?.paired == true && selectedLink != .offline
-        case .developerMode: return deviceStatus?.developerMode == true
+        case .iphone: return selectedStatus?.paired == true && selectedLink != .offline
+        case .developerMode: return selectedStatus?.developerMode == true
         case .project: return !service.targets.isEmpty
         case .install: return service.targets.contains { $0.lastSucceeded == true }
-        case .wireless: return deviceStatus?.wireless == true
+        case .wireless: return selectedStatus?.wireless == true
         case .finish: return service.loginItem != .disabled
         }
     }
@@ -134,7 +139,11 @@ final class OnboardingModel {
         if selectedDevice.isEmpty || !devices.contains(where: { $0.udid == selectedDevice }) {
             selectedDevice = devices.first?.udid ?? ""
         }
-        deviceStatus = selectedDevice.isEmpty ? nil : await EnvironmentCheck.device(selectedDevice)
+        var checked: String
+        repeat {  // again if another device was picked meanwhile
+            checked = selectedDevice
+            deviceStatus = checked.isEmpty ? nil : await EnvironmentCheck.device(checked)
+        } while checked != selectedDevice
         service.refreshLoginItem()
     }
 
@@ -227,8 +236,8 @@ private struct StepDetail: View {
                     "第一次連接時 Xcode 會在背景準備手機，可能需要幾分鐘。",
                 ])
                 DevicePicker(model: model)
-                Status(ok: model.deviceStatus?.paired == true && model.selectedLink != .offline,
-                       yes: "已連接：\(model.deviceStatus?.name ?? "")", no: "尚未偵測到已信任的 iPhone")
+                Status(ok: model.selectedStatus?.paired == true && model.selectedLink != .offline,
+                       yes: "已連接：\(model.selectedStatus?.name ?? "")", no: "尚未偵測到已信任的 iPhone")
                 Text("有多台裝置時，請在上方選單選擇要安裝的那一台。").font(.caption).foregroundStyle(.secondary)
 
             case .developerMode:
@@ -239,11 +248,11 @@ private struct StepDetail: View {
                     "看不到這個選項？請先完成上一步（接上 Mac），等一兩分鐘後再看。",
                     "開發者模式只是允許安裝自己簽名的 App，隨時可以關閉；請勿安裝來路不明的 App。",
                 ])
-                if model.deviceStatus != nil && model.deviceStatus?.developerMode == nil {
+                if model.selectedStatus != nil && model.selectedStatus?.developerMode == nil {
                     Label("無法確認：請解鎖 iPhone 後按「重新檢查」", systemImage: "questionmark.circle")
                         .foregroundStyle(.orange)
                 } else {
-                    Status(ok: model.deviceStatus?.developerMode == true, yes: "開發者模式已開啟", no: "開發者模式尚未開啟")
+                    Status(ok: model.selectedStatus?.developerMode == true, yes: "開發者模式已開啟", no: "開發者模式尚未開啟")
                 }
 
             case .project:
@@ -301,7 +310,7 @@ private struct StepDetail: View {
                     "這一步可以略過，但之後每次續簽都要接線。",
                 ])
                 Button("打開 Xcode") { openXcode() }
-                Status(ok: model.deviceStatus?.wireless == true, yes: "已透過無線網路連線",
+                Status(ok: model.selectedStatus?.wireless == true, yes: "已透過無線網路連線",
                        no: "目前是有線連線或未連線")
 
             case .finish:

@@ -323,6 +323,32 @@ final class DeveloperDirTests: XCTestCase {
     }
 }
 
+@MainActor
+final class OnboardingModelTests: XCTestCase {
+    private let phoneA = "00008101-AAAAAAAA", phoneB = "00008101-BBBBBBBB"
+
+    func testAnotherPhonesStatusDoesNotCount() {
+        defer { try? FileManager.default.removeItem(at: ConfigStore.directory) }
+        let service = ResignService()
+        let model = OnboardingModel()
+        model.devices = [Device(udid: phoneA, name: "a", model: "", link: .nearby),
+                         Device(udid: phoneB, name: "b", model: "", link: .nearby)]
+        model.deviceStatus = .init(udid: phoneA, name: "a", paired: true, developerMode: true, transport: "localNetwork")
+        let steps: [OnboardingModel.Step] = [.iphone, .developerMode, .wireless]
+        model.selectedDevice = phoneA
+        for s in steps { XCTAssertTrue(model.done(s, service: service), s.title) }
+        model.selectedDevice = phoneB
+        for s in steps { XCTAssertFalse(model.done(s, service: service), s.title) }
+    }
+
+    func testAnErrorStaysOnItsOwnStep() {
+        let model = OnboardingModel()
+        model.message = "Team ID 應為 10 碼大寫英數"
+        model.step = .prefix
+        XCTAssertNil(model.message)
+    }
+}
+
 final class BackoffTests: XCTestCase {
     private func dueTarget(now: Date) -> ResignTarget {
         var t = ResignTarget(name: "Demo", projectPath: "/tmp/Demo.xcodeproj", scheme: "Demo",
