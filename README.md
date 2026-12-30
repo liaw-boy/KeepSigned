@@ -113,7 +113,7 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - iPhone 跟 Mac 不在同一個網路
 - Xcode 登出了 Apple ID
 
-紀錄檔保留 Xcode 的原始輸出，可能含有你的 Apple ID 信箱、Team ID 和裝置 ID。要貼給別人看之前，請先刪掉這些內容。
+紀錄檔保留 Xcode 的原始輸出，可能含有個人資料，例如 Apple ID 信箱、Team ID、裝置 ID、Bundle ID，以及帶有 Mac 使用者名稱的檔案路徑。要貼給別人看之前，請先刪掉這些內容。
 
 **這樣安全嗎？**
 KeepSigned 不要求、也不傳送你的 Apple ID 或密碼，沒有伺服器，也不收集資料。

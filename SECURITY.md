@@ -16,10 +16,10 @@
 
 ## 安全設計
 
-- **不碰帳密**：KeepSigned 不要求、不傳送 Apple ID 或密碼。簽名由 Xcode 用你自己登入的帳號完成。KeepSigned 只從 Xcode 設定讀取 Team ID 與「是否已登入」。
-- **只在本機執行**：沒有伺服器，也不收集任何資料。唯一的對外連線是檢查更新（GitHub Releases，HTTPS）。
+- **不碰帳密**：KeepSigned 不要求、不傳送 Apple ID 或密碼。簽名由 Xcode 用你自己登入的帳號完成。KeepSigned 會在本機讀取 Xcode 設定，只取用 Team ID 與「是否已登入」，不保存其他內容。
+- **只在本機執行**：沒有伺服器，也不收集任何資料。KeepSigned 自己只會為了檢查更新連到 GitHub Releases（HTTPS）；簽名時，Xcode 會用你登入的帳號連到 Apple。
 - **外部指令**：直接以參數陣列呼叫 `xcodebuild`、`devicectl`、`security`，不經過 shell。所有會變成指令參數的值（Scheme、裝置 ID、專案路徑、Team ID、前綴）都會先用白名單驗證，並拒絕以 `-` 開頭的值，防止參數注入。
-- **本機檔案**：設定與紀錄存在 `~/Library/Application Support/KeepSigned/`，資料夾權限 700、檔案權限 600。紀錄檔（`resign.log`、`resign.log.1`）保留 Xcode 的原始輸出，可能含有 Apple ID 信箱、Team ID 和裝置 ID，分享前請先刪掉。
+- **本機檔案**：設定與紀錄存在 `~/Library/Application Support/KeepSigned/`，資料夾權限 700、檔案權限 600。紀錄檔（`resign.log`、`resign.log.1`）保留 Xcode 的原始輸出，可能含有個人資料，例如 Apple ID 信箱、Team ID、裝置 ID、Bundle ID，以及帶有 Mac 使用者名稱的檔案路徑，分享前請先刪掉。
 - **描述檔處理**：續簽前，會把該 App 的快取描述檔**移到備份資料夾**（每個 App 只保留最近一份備份）；建置失敗時會還原。只處理 `application-identifier` 完全相符的描述檔。
 - **自動更新**：使用 [Sparkle](https://sparkle-project.org/)。
   - 更新檔和更新清單（appcast）都必須帶有專案 EdDSA 私鑰的簽章，簽章不符就拒絕安裝。
