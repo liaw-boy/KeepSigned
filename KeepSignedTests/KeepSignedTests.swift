@@ -509,6 +509,14 @@ final class BackoffTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ResignService().logToOpen().path))
     }
 
+    @MainActor func testOpeningAFullLogDoesNotRotateItAway() throws {
+        defer { try? FileManager.default.removeItem(at: ConfigStore.directory) }
+        try Data(count: 5_000_001).write(to: ConfigStore.logURL)
+        let log = ResignService().logToOpen()
+        XCTAssertEqual(try Data(contentsOf: log).count, 5_000_001)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: log.path + ".1"))
+    }
+
     @MainActor func testNothingIsBuiltWhileThePrefixIsLost() async throws {
         defer { try? FileManager.default.removeItem(at: ConfigStore.directory) }
         // The project doesn't exist, so a run that isn't blocked fails validation before any tool starts.

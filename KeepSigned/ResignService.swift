@@ -236,7 +236,9 @@ final class ResignService {
 
     /// The log for "開啟紀錄檔", created first: opening a missing file does nothing.
     func logToOpen() -> URL {
-        Log.appendRaw(Data(), to: ConfigStore.logURL)
+        if !FileManager.default.fileExists(atPath: ConfigStore.logURL.path) {
+            Log.appendRaw(Data(), to: ConfigStore.logURL)  // only then: this rotates a full log away
+        }
         return ConfigStore.logURL
     }
 
