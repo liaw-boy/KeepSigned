@@ -299,6 +299,28 @@ final class CommandRunnerTests: XCTestCase {
     }
 }
 
+final class DeveloperDirTests: XCTestCase {
+    private let xcode = "/Applications/Xcode.app/Contents/Developer"
+    private let clt = "/Library/Developer/CommandLineTools"
+
+    private func override(selected: String?, env: [String: String] = [:], installed: [String]) -> String? {
+        CommandRunner.developerDirOverride(environment: env, selected: selected) { installed.contains($0) }
+    }
+
+    /// With the command line tools selected, xcrun finds neither xcodebuild nor devicectl.
+    func testUsesXcodeWhenOnlyCommandLineToolsAreSelected() {
+        XCTAssertEqual(override(selected: clt, installed: [xcode]), xcode)
+    }
+
+    func testLeavesAWorkingChoiceAlone() {
+        let beta = "/Applications/Xcode-beta.app/Contents/Developer"
+        XCTAssertNil(override(selected: beta, installed: [xcode, beta]))
+        XCTAssertNil(override(selected: nil, installed: [xcode]), "the system already looks for Xcode.app")
+        XCTAssertNil(override(selected: clt, env: ["DEVELOPER_DIR": beta], installed: [xcode, beta]))
+        XCTAssertNil(override(selected: clt, installed: []), "Xcode isn't installed yet")
+    }
+}
+
 final class BackoffTests: XCTestCase {
     private func dueTarget(now: Date) -> ResignTarget {
         var t = ResignTarget(name: "Demo", projectPath: "/tmp/Demo.xcodeproj", scheme: "Demo",

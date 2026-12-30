@@ -16,6 +16,16 @@ struct CommandResult {
 
 /// Runs a tool directly (no shell), so arguments are never re-parsed.
 enum CommandRunner {
+    /// Xcode's developer folder if the Mac is set to one without xcodebuild, usually the command line tools
+    /// installed before Xcode; xcrun would then find neither xcodebuild nor devicectl. nil: leave the choice alone.
+    static func developerDirOverride(environment: [String: String], selected: String?,
+                                     hasXcodebuild: (String) -> Bool) -> String? {
+        let xcode = "/Applications/Xcode.app/Contents/Developer"
+        guard environment["DEVELOPER_DIR"] == nil, let selected, !hasXcodebuild(selected),
+              hasXcodebuild(xcode) else { return nil }
+        return xcode
+    }
+
     static func run(_ executable: String, _ arguments: [String],
                     timeout: TimeInterval, killDelay: TimeInterval = 10, logTo logURL: URL? = nil) async throws -> CommandResult {
         // Output goes to a temp file rather than a pipe so a chatty xcodebuild can't fill the pipe and stall.
@@ -32,6 +42,13 @@ enum CommandRunner {
         process.standardOutput = handle
         process.standardError = handle
         process.standardInput = FileHandle.nullDevice
+        let environment = ProcessInfo.processInfo.environment
+        if let dir = developerDirOverride(
+            environment: environment,
+            selected: try? FileManager.default.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link"),
+            hasXcodebuild: { FileManager.default.isExecutableFile(atPath: $0 + "/usr/bin/xcodebuild") }) {
+            process.environment = environment.merging(["DEVELOPER_DIR": dir]) { $1 }
+        }
 
         let status: Int32 = try await withCheckedThrowingContinuation { cont in
             process.terminationHandler = { cont.resume(returning: $0.terminationStatus) }
