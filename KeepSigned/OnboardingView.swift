@@ -14,10 +14,10 @@ struct OnboardingView: View {
             List(OnboardingModel.Step.allCases, selection: $model.step) { s in
                 Label {
                     Text(s.title)
+                        .accessibilityLabel("\(s.title)，\(model.done(s, service: service) ? "已完成" : "未完成")")
                 } icon: {
                     Image(systemName: model.done(s, service: service) ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(model.done(s, service: service) ? .green : .secondary)
-                        .accessibilityLabel(model.done(s, service: service) ? "已完成" : "未完成")
                 }
                 .tag(s)
             }
@@ -293,6 +293,7 @@ private struct StepDetail: View {
                         } else {
                             Button("安裝到 iPhone") { Task { await service.resign(t.id) } }
                                 .disabled(service.runningID != nil || service.settingsLost)
+                                .accessibilityLabel("安裝到 iPhone \(t.name)")
                         }
                     }
                     if let msg = t.lastMessage {
