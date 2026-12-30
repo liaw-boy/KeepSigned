@@ -9,7 +9,7 @@
 - 不用寫程式：照著 10 步設定精靈操作就能完成。
 - 不儲存帳號密碼：簽名使用你在 Xcode 登入的 Apple ID。KeepSigned 只查看 Xcode 是否已登入，以及你的 Team ID。
 - 只用 Apple 官方工具（`xcodebuild`、`devicectl`），不用第三方簽名服務。
-- 會自動更新到新版。
+- 會自動檢查更新，有新版時跳出視窗讓你按一下安裝。
 
 > KeepSigned 只能安裝「有提供原始碼的 App 專案」（`.xcodeproj` 或 `.xcworkspace`），不能安裝從網路下載的 `.ipa` 檔。
 
@@ -86,6 +86,9 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - 點選單列的印章圖示，可以看到每個 App 還剩幾天。
 - KeepSigned 每小時檢查一次，到期前 2 天會自動續簽並安裝，失敗時會跳通知。
 - 自動續簽時，**Mac 要開著**，iPhone 要跟 Mac 在同一個 Wi-Fi（或接著線）。
+- 到期前找不到 iPhone 時會先略過，每小時再試一次；剩不到 1 天時會跳通知提醒你。
+- 續簽失敗時會自動再試，間隔從 1 小時逐次拉長到 8 小時。
+- 換了專案或裝置後，要先手動按一次「立即續簽」，之後才會自動續簽。
 - 想馬上續簽，按 App 旁邊的「立即續簽」。
 - 印章中間的勾變成驚嘆號，代表有以下任一種情況：
   - 有 App 不到 1 天就要過期
