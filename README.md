@@ -1,15 +1,31 @@
-# KeepSigned
+<p align="center">
+  <img src="docs/images/icon.png" alt="KeepSigned 圖示" width="112">
+</p>
 
-用免費 Apple ID 安裝到 iPhone 的 App，每 7 天就會過期打不開。KeepSigned 是一個 Mac 選單列小工具，會在到期前自動重新簽名，並透過 Wi-Fi 裝回你的 iPhone，你不用再自己處理。
+<h1 align="center">KeepSigned</h1>
 
-*A Mac menu bar app that re-signs your own iPhone apps and reinstalls them over Wi-Fi before a free Apple ID's 7-day signature expires. Needs macOS 15, Xcode and the app's source project; it cannot install `.ipa` files. The interface is in Traditional Chinese.*
+<p align="center">
+  用免費 Apple ID 裝到 iPhone 的 App，每 7 天就會過期打不開。<br>
+  KeepSigned 在 Mac 的選單列待命，到期前自動重新簽名，再透過 Wi-Fi 裝回你的 iPhone。
+</p>
 
-![KeepSigned 的設定精靈：左側列出 10 個步驟，右側是目前步驟的說明與檢查結果](docs/images/wizard.png)
+<p align="center">
+  <a href="https://github.com/liaw-boy/KeepSigned/releases/latest/download/KeepSigned.zip"><b>下載 KeepSigned.zip</b></a> ·
+  <a href="#安裝-keepsigned">安裝步驟</a> ·
+  <a href="#設定精靈10-個步驟">設定精靈</a> ·
+  <a href="#更新與回到舊版">更新與回到舊版</a> ·
+  <a href="#常見問題">常見問題</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/wizard.png" alt="KeepSigned 的設定精靈：左側列出 10 個步驟，右側是目前步驟的說明與檢查結果" width="760">
+</p>
 
 - 不用寫程式：照著 10 步設定精靈操作就能完成。
 - 不儲存帳號密碼：簽名使用你在 Xcode 登入的 Apple ID。KeepSigned 只查看 Xcode 是否已登入，以及你的 Team ID。
 - 只用 Apple 官方工具（`xcodebuild`、`devicectl`），不用第三方簽名服務。
-- 會自動更新到新版。
+- 自動檢查新版本，可以直接在 App 內更新。
 
 > KeepSigned 只能安裝「有提供原始碼的 App 專案」（`.xcodeproj` 或 `.xcworkspace`），不能安裝從網路下載的 `.ipa` 檔。
 
@@ -87,11 +103,7 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - KeepSigned 每小時檢查一次，到期前 2 天會自動續簽並安裝，失敗時會跳通知。
 - 自動續簽時，**Mac 要開著**，iPhone 要跟 Mac 在同一個 Wi-Fi（或接著線）。
 - 想馬上續簽，按 App 旁邊的「立即續簽」。
-- 印章中間的勾變成驚嘆號，代表有以下任一種情況：
-  - 有 App 不到 1 天就要過期
-  - 上次續簽失敗
-  - 有 App 開了自動續簽，但還沒有到期日的紀錄，要先手動按一次「立即續簽」
-  - KeepSigned 的設定或 App 清單讀不到或存不進去
+- 印章中間的勾變成驚嘆號，代表有 App 不到 1 天就要過期，或上次續簽失敗。
 
 ## 免費 Apple ID 的限制
 
@@ -101,6 +113,12 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - 同一台 iPhone 最多同時裝 3 個自簽 App。
 - 每 7 天最多建立 10 個新的 App ID。
 - 推播通知等部分功能，免費帳號不能使用。
+
+## 更新與回到舊版
+
+KeepSigned 會自動檢查新版本，也可以在選單按「檢查更新…」。每一版改了什麼寫在 [CHANGELOG.md](CHANGELOG.md)；標示 Unreleased 的項目還沒有發佈。
+
+目前只發佈過 0.1.2 這一版，所以還沒有舊版可以退回。之後有新版時，舊版本會留在 [Releases](https://github.com/liaw-boy/KeepSigned/releases)：結束 KeepSigned，下載該版的 `KeepSigned.zip`，取代「應用程式」裡的 App 即可。
 
 ## 常見問題
 
