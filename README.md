@@ -113,8 +113,10 @@ xattr -dr com.apple.quarantine /Applications/KeepSigned.app
 - iPhone 跟 Mac 不在同一個網路
 - Xcode 登出了 Apple ID
 
+紀錄檔保留 Xcode 的原始輸出，可能含有你的 Apple ID 信箱、Team ID 和裝置 ID。要貼給別人看之前，請先刪掉這些內容。
+
 **這樣安全嗎？**
-KeepSigned 不儲存、也不傳送你的 Apple ID 或密碼，沒有伺服器，也不收集資料。
+KeepSigned 不要求、也不傳送你的 Apple ID 或密碼，沒有伺服器，也不收集資料。
 - KeepSigned 自己只會為了檢查更新連到 GitHub；簽名時，Xcode 會用你登入的帳號連到 Apple。
 - 自動更新只接受用專案金鑰簽過章的版本。
 - App 專案裡的程式碼與建置腳本會以你的身分在 Mac 上執行，**請只加入你信任的專案**。
